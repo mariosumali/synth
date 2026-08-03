@@ -1,9 +1,16 @@
+import { undo } from '../history';
+import { cycleVibe } from '../presets';
 import { S } from '../state';
 import { clearField, cycleMachine, scatterNotes } from './footer';
 import { cycleScale, setBpm, toggleRun } from './header';
 
 export function bindKeys(toggleSettings: () => void): void {
   addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undo();
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
@@ -23,6 +30,12 @@ export function bindKeys(toggleSettings: () => void): void {
         break;
       case 'r':
         scatterNotes();
+        break;
+      case 'v':
+        cycleVibe();
+        break;
+      case 'z':
+        undo();
         break;
       case 's':
         toggleSettings();
