@@ -6,8 +6,22 @@ import { grid, keyOf } from '../grid';
 import { S } from '../state';
 import { clamp } from '../util/math';
 
-const LOOKAHEAD = 0.12;
+const LOOKAHEAD = 0.15;
 const TICK_MS = 25;
+const PENDING_CAP = 3000;
+
+let clockWorker: Worker | null = null;
+
+/** Background tabs throttle page timers to ~1Hz; a worker clock keeps ticking. */
+function makeClock(tick: () => void): void {
+  try {
+    const src = `setInterval(() => postMessage(0), ${TICK_MS});`;
+    clockWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'application/javascript' })));
+    clockWorker.onmessage = tick;
+  } catch {
+    setInterval(tick, TICK_MS);
+  }
+}
 
 let nextTime = 0;
 let col = -1;
@@ -64,7 +78,7 @@ function scheduleStep(t: number): void {
 }
 
 export function startTransport(): void {
-  setInterval(() => {
+  makeClock(() => {
     const eng = audio();
     if (!eng || !S.run) return;
     // resync after a pause or a background-tab stall
@@ -73,5 +87,7 @@ export function startTransport(): void {
       scheduleStep(nextTime);
       nextTime += stepDur();
     }
-  }, TICK_MS);
+    // the renderer only drains while visible; don't let a hidden tab hoard events
+    if (pending.length > PENDING_CAP) pending.splice(0, pending.length - PENDING_CAP / 2);
+  });
 }
