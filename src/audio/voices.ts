@@ -202,8 +202,10 @@ const vox: Voice = (eng, t, hz, amp, pan, p) => {
     gain.connect(tail.env);
     return bp;
   };
-  const bp1 = formant(f1, 9, 1);
-  const bp2 = formant(f2, 11, 0.55);
+  // makeup gain: the narrow bands pass only a sliver of the sawtooth's energy,
+  // so without it vox sits well under the other machines at the same level
+  const bp1 = formant(f1, 9, 1.6);
+  const bp2 = formant(f2, 11, 0.85);
   const a = ctx.createOscillator();
   a.type = 'sawtooth';
   a.frequency.value = hz;
