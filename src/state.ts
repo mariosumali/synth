@@ -31,7 +31,7 @@ export const DEFAULTS: Settings = {
   scale: 0,
   octave: 0,
   transpose: 0,
-  prob: 90,
+  prob: 100,
   ratchet: 5,
   humanize: 8,
   velspread: 35,
