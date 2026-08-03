@@ -1,0 +1,18 @@
+{
+  "name": "synth",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A step sequencer where the grid is the instrument.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}
