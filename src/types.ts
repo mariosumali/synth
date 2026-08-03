@@ -66,6 +66,7 @@ export interface Settings {
   variance: number;
   bow: number;
   repel: number;
+  apart: number;
   rspeed: number;
   rlife: number;
   spring: number;
@@ -73,6 +74,7 @@ export interface Settings {
   trails: number;
   playhead: number;
   base: number;
+  vibe: number;
 }
 
 /** An audio-time event the renderer consumes; r < 0 marks a playhead move. */
@@ -97,6 +99,8 @@ export interface Ping {
 export interface Setting {
   l: string;
   t: 'r' | 'e';
+  /** Plain-language tooltip, for people who don't speak synthesizer yet. */
+  d?: string;
   min?: number;
   max?: number;
   st?: number;
