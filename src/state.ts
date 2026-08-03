@@ -43,6 +43,8 @@ export const DEFAULTS: Settings = {
     machine('BELL', { oct: 1, level: 0.45, atk: 0.006, len: 2.2, tone: 0.35, edge: 0.1, detune: 3, spread: 0.7, rev: 0.65, dly: 0.35, bounce: 2, bgap: 0.16, bratio: 0.58, bdecay: 0.5 }),
     machine('BASS', { oct: -1, level: 0.85, atk: 0.008, len: 0.6, tone: 0.35, edge: 0.2, detune: 3, spread: 0.15, rev: 0.15, dly: 0.08, bounce: 0 }),
     machine('DUST', { level: 0.4, atk: 0.002, len: 0.25, tone: 0.5, edge: 0.45, detune: 0, spread: 0.8, rev: 0.55, dly: 0.4, bounce: 4, bgap: 0.08, bratio: 0.65, bdecay: 0.55 }),
+    machine('STRUM', { level: 0.75, atk: 0.002, len: 1.4, tone: 0.6, edge: 0.5, detune: 5, spread: 0.4, rev: 0.4, dly: 0.25, bounce: 2, bgap: 0.13, bratio: 0.62, bdecay: 0.5 }),
+    machine('VOX', { level: 0.5, atk: 0.08, len: 2.6, tone: 0.55, edge: 0.18, detune: 9, spread: 0.65, rev: 0.7, dly: 0.3, bounce: 0 }),
   ],
   revSize: 4,
   revMix: 0.5,
@@ -58,6 +60,7 @@ export const DEFAULTS: Settings = {
   variance: 0.8,
   bow: 0.07,
   repel: 1,
+  apart: 1,
   rspeed: 2.5,
   rlife: 700,
   spring: 0.7,
@@ -65,6 +68,7 @@ export const DEFAULTS: Settings = {
   trails: 0.25,
   playhead: 0.06,
   base: 0.22,
+  vibe: 0,
 };
 
 export const S: Settings = structuredClone(DEFAULTS);
