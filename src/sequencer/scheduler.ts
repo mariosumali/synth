@@ -1,0 +1,77 @@
+import { audio } from '../audio/engine';
+import { pending } from '../audio/queues';
+import { trigger } from '../audio/trigger';
+import { DIVS } from '../constants';
+import { grid, keyOf } from '../grid';
+import { S } from '../state';
+import { clamp } from '../util/math';
+
+const LOOKAHEAD = 0.12;
+const TICK_MS = 25;
+
+let nextTime = 0;
+let col = -1;
+let ppDir = 1;
+let stepIdx = 0;
+
+const stepDur = (): number => (60 / S.bpm) * DIVS[S.div % DIVS.length][1];
+
+function advance(): void {
+  const cols = grid.cols;
+  switch (S.dir) {
+    case 1:
+      col = (col - 1 + cols) % cols;
+      break;
+    case 2:
+      if (cols < 2) {
+        col = 0;
+        break;
+      }
+      col += ppDir;
+      if (col >= cols) {
+        col = cols - 2;
+        ppDir = -1;
+      } else if (col < 0) {
+        col = 1;
+        ppDir = 1;
+      }
+      break;
+    case 3:
+      col = Math.floor(Math.random() * cols);
+      break;
+    default:
+      col = (col + 1) % cols;
+  }
+}
+
+function scheduleStep(t: number): void {
+  const eng = audio();
+  if (!eng) return;
+  advance();
+  const swung = t + (stepIdx++ % 2 === 1 ? stepDur() * (S.swing / 100) * 0.6 : 0);
+  pending.push({ c: col, r: -1, time: swung, m: 0, amp: 0 });
+
+  for (let r = 0; r < grid.rows; r++) {
+    const note = grid.notes.get(keyOf(col, r));
+    if (!note) continue;
+    if (Math.random() * 100 > S.prob) continue;
+    const vel = clamp(note.mass * (1 - (S.velspread / 100) * Math.random()) * 0.9, 0.04, 1);
+    const time = Math.max(eng.now + 0.01, swung + ((Math.random() * 2 - 1) * S.humanize) / 1000);
+    const pan = (Math.random() * 2 - 1) * S.mach[note.m].spread;
+    trigger(eng, note.m, time, r, col, vel, pan);
+    if (Math.random() * 100 < S.ratchet) trigger(eng, note.m, time + stepDur() / 2, r, col, vel * 0.75, pan);
+  }
+}
+
+export function startTransport(): void {
+  setInterval(() => {
+    const eng = audio();
+    if (!eng || !S.run) return;
+    // resync after a pause or a background-tab stall
+    if (nextTime < eng.now - 0.25) nextTime = eng.now + 0.05;
+    while (nextTime < eng.now + LOOKAHEAD) {
+      scheduleStep(nextTime);
+      nextTime += stepDur();
+    }
+  }, TICK_MS);
+}
