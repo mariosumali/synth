@@ -60,7 +60,12 @@ export class AudioEngine {
     this.revWet.connect(this.master);
 
     this.dlySend.connect(this.dly);
-    this.dly.connect(this.dlyFb);
+    // hard clamp inside the feedback path: a runaway voice that blows up to
+    // Infinity would otherwise circulate here forever (Inf × fb = Inf)
+    const clip = ctx.createWaveShaper();
+    clip.curve = new Float32Array([-1, 0, 1]);
+    this.dly.connect(clip);
+    clip.connect(this.dlyFb);
     this.dlyFb.connect(this.dly);
     this.dly.connect(this.dlyWet);
     this.dlyWet.connect(this.master);

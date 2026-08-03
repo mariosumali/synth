@@ -27,6 +27,8 @@ interface Tail {
   env: GainNode;
   pan: StereoPannerNode;
   end: number;
+  /** Extra teardown for voices with feedback cycles, which never GC on their own. */
+  kill?: () => void;
 }
 
 /** Shared output stage: envelope → panner → dry, plus per-machine sends. */
@@ -66,6 +68,7 @@ function run(t: number, tail: Tail, ...srcs: AudioScheduledSourceNode[]): void {
     first.onended = () => {
       tail.env.disconnect();
       tail.pan.disconnect();
+      tail.kill?.();
     };
   }
 }
@@ -152,22 +155,32 @@ const strum: Voice = (eng, t, hz, amp, pan, p) => {
   pick.gain.setValueAtTime(1, t);
   pick.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.003, 0.022 - p.edge * 0.018));
   burst.connect(pick);
+  const loops: AudioNode[] = [];
   const string = (cents: number): void => {
     const loop = ctx.createDelay(0.1);
     loop.delayTime.value = 1 / (hz * Math.pow(2, cents / 1200));
     const damp = ctx.createBiquadFilter();
     damp.type = 'lowpass';
     damp.frequency.value = 1200 + p.tone * 7800;
+    // lowpass Q is in dB: the default (+1dB) puts a resonant peak in the loop
+    // that pushes total gain past unity — the string then screams instead of dying
+    damp.Q.value = -3;
     const fb = ctx.createGain();
-    fb.gain.value = 0.85 + p.tone * 0.13;
+    fb.gain.setValueAtTime(0.85 + p.tone * 0.13, t);
+    // choke the loop before teardown so nothing keeps circulating afterwards
+    fb.gain.setTargetAtTime(0, tail.end - 0.05, 0.012);
     pick.connect(loop);
     loop.connect(damp);
     damp.connect(fb);
     fb.connect(loop);
     damp.connect(tail.env);
+    loops.push(loop, damp, fb);
   };
   string(0);
   if (p.detune > 0.5) string(p.detune);
+  tail.kill = () => {
+    for (const n of loops) n.disconnect();
+  };
   run(t, tail, burst);
 };
 
