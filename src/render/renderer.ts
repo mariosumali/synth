@@ -13,13 +13,17 @@ const paletteOf = (i: number): RGB => {
 };
 
 export interface Layout {
+  /** Min-axis pitch: drives physics, hit radii and drag stepping. */
   sp: number;
-  ox: number;
-  oy: number;
+  /** Per-axis pitch — the lattice stretches to fill the stage on both axes. */
+  spx: number;
+  spy: number;
+  /** Dot-size scale: geometric mean reads right when cells are stretched. */
+  ds: number;
 }
 
 export class Renderer {
-  readonly layout: Layout = { sp: 24, ox: 0, oy: 0 };
+  readonly layout: Layout = { sp: 24, spx: 24, spy: 24, ds: 24 };
 
   private readonly ctx: CanvasRenderingContext2D;
   private w = 0;
@@ -55,10 +59,12 @@ export class Renderer {
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    const sp = Math.min(this.w / (grid.cols + 0.8), this.h / (grid.rows + 0.8), 44);
-    this.layout.sp = sp;
-    this.layout.ox = (this.w - sp * (grid.cols - 1)) / 2;
-    this.layout.oy = (this.h - sp * (grid.rows - 1)) / 2;
+    const spx = Math.min(this.w / (grid.cols + 0.8), 44);
+    const spy = Math.min(this.h / (grid.rows + 0.8), 44);
+    this.layout.spx = spx;
+    this.layout.spy = spy;
+    this.layout.sp = Math.min(spx, spy);
+    this.layout.ds = Math.sqrt(spx * spy);
   }
 
   private readonly pt = { x: 0, y: 0 };
@@ -87,14 +93,13 @@ export class Renderer {
 
   /** Cell centre with the lattice bowed out around the middle, into `pt`. */
   private locate(c: number, r: number): void {
-    const sp = this.layout.sp;
     const cx = (grid.cols - 1) / 2;
     const cy = (grid.rows - 1) / 2;
     const u = cx > 0 ? (c - cx) / cx : 0;
     const v = cy > 0 ? (r - cy) / cy : 0;
     const b = 1 + S.bow * (1 - (u * u + v * v) / 2);
-    this.pt.x = this.w / 2 + (c - cx) * sp * b;
-    this.pt.y = this.h / 2 + (r - cy) * sp * b;
+    this.pt.x = this.w / 2 + (c - cx) * this.layout.spx * b;
+    this.pt.y = this.h / 2 + (r - cy) * this.layout.spy * b;
   }
 
   /** Screen point to grid key, or null if the tap missed every dot. */
@@ -103,13 +108,17 @@ export class Renderer {
     const x = clientX - box.left;
     const y = clientY - box.top;
     let best: string | null = null;
-    let bd = this.layout.sp * 0.55;
+    // distances in cell units per axis, so stretched lattices keep a fair hitbox
+    let bd = 0.55;
     for (let c = 0; c < grid.cols; c++) {
       for (let r = 0; r < grid.rows; r++) {
         this.locate(c, r);
         // dots render shouldered aside, so test where they are, not where they'd rest
         const i = c * grid.rows + r;
-        const d = Math.max(Math.abs(x - this.pt.x - grid.dx[i]), Math.abs(y - this.pt.y - grid.dy[i]));
+        const d = Math.max(
+          Math.abs(x - this.pt.x - grid.dx[i]) / this.layout.spx,
+          Math.abs(y - this.pt.y - grid.dy[i]) / this.layout.spy,
+        );
         if (d < bd) {
           bd = d;
           best = keyOf(c, r);
@@ -295,7 +304,7 @@ export class Renderer {
     this.accumulate(now);
 
     const g = this.ctx;
-    const sp = this.layout.sp;
+    const ds = this.layout.ds;
 
     g.globalCompositeOperation = 'source-over';
     g.fillStyle = `rgba(0,0,0,${1 - S.trails * 0.92})`;
@@ -303,7 +312,7 @@ export class Renderer {
 
     // resting field
     g.beginPath();
-    const baseR = Math.max(0.8, sp * 0.048);
+    const baseR = Math.max(0.8, ds * 0.048);
     for (let c = 0; c < grid.cols; c++) {
       for (let r = 0; r < grid.rows; r++) {
         const ci = c * grid.rows + r;
@@ -335,7 +344,7 @@ export class Renderer {
 
         const norm = 255 / e;
         const t = Math.min(e, 1.3) / 1.3;
-        const radius = sp * S.dot * (0.55 + 1.9 * t);
+        const radius = ds * S.dot * (0.55 + 1.9 * t);
         this.locate(c, r);
         this.displace(c, r, now);
         const a = Math.min(1, 0.35 + 0.8 * t);
