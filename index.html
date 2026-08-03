@@ -34,7 +34,14 @@
       user-select: none;
       -webkit-user-select: none;
     }
-    header, footer { display: flex; justify-content: space-between; align-items: center; padding: 16px 22px; flex: none; position: relative; z-index: 20; }
+    /* 1fr | auto | 1fr pins the middle item to the true viewport centreline —
+       space-between would centre it in the leftover space, which drifts
+       whenever the side groups differ in width */
+    header, footer { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 16px 22px; flex: none; position: relative; z-index: 20; }
+    /* explicit columns so a hidden middle child can't shift its neighbours */
+    header > :first-child, footer > :first-child { grid-column: 1; justify-self: start; }
+    header > :nth-child(2), footer > :nth-child(2) { grid-column: 2; justify-self: center; }
+    header > :last-child, footer > :last-child { grid-column: 3; justify-self: end; }
     .grp { display: flex; gap: 16px; align-items: center; }
     .bpm { color: #ccc; cursor: ew-resize; letter-spacing: 0.18em; }
     #stage { flex: 1; position: relative; min-height: 0; }
@@ -59,7 +66,16 @@
     @media (prefers-reduced-motion: reduce) {
       button.pulse { animation: none; }
     }
+    .credit { color: #555; text-decoration: none; letter-spacing: 0.18em; }
+    .credit:hover { color: #fff; }
     .machs { display: flex; gap: 10px; align-items: center; }
+    @media (max-width: 560px) {
+      .credit { display: none; }
+      header, footer { padding: 14px 10px; }
+      footer button { font-size: 10px; letter-spacing: 0.08em; padding: 6px 2px; }
+      .grp { gap: 8px; }
+      .machs { gap: 8px; }
+    }
     .mdot {
       width: 11px; height: 11px;
       padding: 0;

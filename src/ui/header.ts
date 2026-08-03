@@ -72,8 +72,16 @@ export function buildHeader(host: HTMLElement): void {
   sync();
   onRefresh(sync);
 
+  const credit = document.createElement('a');
+  credit.className = 'credit';
+  credit.href = 'https://mariosumali.com';
+  credit.target = '_blank';
+  credit.rel = 'noopener';
+  credit.textContent = 'MARIOSUMALI.COM';
+  credit.title = 'created by Mario Sumali';
+
   const left = document.createElement('div');
   left.className = 'grp';
   left.append(run, bpm);
-  host.append(left, key);
+  host.append(left, credit, key);
 }
