@@ -1,5 +1,6 @@
 import { audio, ensureAudio } from '../audio/engine';
 import { SCALES } from '../constants';
+import { grid } from '../grid';
 import { keyLabel } from '../music';
 import { S } from '../state';
 import { clamp } from '../util/math';
@@ -40,11 +41,18 @@ export function buildHeader(host: HTMLElement): void {
   bpm.addEventListener('pointermove', (e) => {
     if (bpm.hasPointerCapture(e.pointerId)) setBpm(anchorBpm + (e.clientX - anchorX) * 0.25);
   });
+  // accumulate fractional wheel deltas so trackpads scrub as well as mice
+  let wheelAcc = 0;
   bpm.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      setBpm(S.bpm - Math.sign(e.deltaY));
+      wheelAcc += e.deltaY;
+      const step = Math.trunc(wheelAcc / 40);
+      if (step !== 0) {
+        wheelAcc -= step * 40;
+        setBpm(S.bpm - step);
+      }
     },
     { passive: false },
   );
@@ -56,6 +64,8 @@ export function buildHeader(host: HTMLElement): void {
   const sync = (): void => {
     run.textContent = S.run ? '■' : '▶';
     run.classList.toggle('on', S.run);
+    // notes waiting but transport stopped — glow so the next step is obvious
+    run.classList.toggle('pulse', !S.run && grid.notes.size > 0);
     bpm.textContent = `${Math.round(S.bpm)} BPM`;
     key.textContent = keyLabel();
   };
