@@ -4,9 +4,13 @@ import { PALETTES, REDUCED_MOTION } from '../constants';
 import { grid, keyOf, parseKey } from '../grid';
 import { S } from '../state';
 import type { RGB } from '../types';
+import { onRefresh } from '../ui/bus';
 
 const WHITE: RGB = [255, 255, 255];
-const paletteOf = (i: number): RGB => PALETTES[S.palette].c[i % 4];
+const paletteOf = (i: number): RGB => {
+  const c = PALETTES[S.palette].c;
+  return c[i % c.length];
+};
 
 export interface Layout {
   sp: number;
@@ -21,6 +25,7 @@ export class Renderer {
   private w = 0;
   private h = 0;
   private playheadCol = -1;
+  private lastNow = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -29,6 +34,8 @@ export class Renderer {
 
     const host = canvas.parentElement ?? canvas;
     new ResizeObserver(() => this.resize()).observe(host);
+    // grid dims can change from the panel, so re-layout on any settings change
+    onRefresh(() => this.resize());
     this.resize();
   }
 
@@ -39,9 +46,14 @@ export class Renderer {
     this.h = box.height;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.round(this.w * dpr);
-    this.canvas.height = Math.round(this.h * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pw = Math.round(this.w * dpr);
+    const ph = Math.round(this.h * dpr);
+    // reassigning width clears the canvas and reallocates — only when it moved
+    if (this.canvas.width !== pw || this.canvas.height !== ph) {
+      this.canvas.width = pw;
+      this.canvas.height = ph;
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 
     const sp = Math.min(this.w / (grid.cols + 0.8), this.h / (grid.rows + 0.8), 44);
     this.layout.sp = sp;
@@ -95,7 +107,9 @@ export class Renderer {
     for (let c = 0; c < grid.cols; c++) {
       for (let r = 0; r < grid.rows; r++) {
         this.locate(c, r);
-        const d = Math.max(Math.abs(x - this.pt.x), Math.abs(y - this.pt.y));
+        // dots render shouldered aside, so test where they are, not where they'd rest
+        const i = c * grid.rows + r;
+        const d = Math.max(Math.abs(x - this.pt.x - grid.dx[i]), Math.abs(y - this.pt.y - grid.dy[i]));
         if (d < bd) {
           bd = d;
           best = keyOf(c, r);
@@ -103,6 +117,69 @@ export class Renderer {
       }
     }
     return best;
+  }
+
+  /**
+   * Notes repel: each one pushes every nearby cell — resting dots and other
+   * notes alike — radially away, harder while its trigger pop is live. The
+   * per-cell offsets chase that target through an underdamped spring, so a
+   * cluster shoulders itself apart with a settle instead of a snap.
+   */
+  private settle(now: number, dt: number): void {
+    const { tx, ty, dx, dy, dvx, dvy } = grid;
+    tx.fill(0);
+    ty.fill(0);
+    const sp = this.layout.sp;
+
+    if (S.apart > 0.01) {
+      const reach = 3;
+      grid.notes.forEach((n, k) => {
+        const [c0, r0] = parseKey(k);
+        let pop = 1;
+        if (n.sp0 !== undefined) {
+          const age = (now - n.sp0) / 420;
+          if (age < 1) pop = 1 + 0.9 * (n.spAmp ?? 1) * Math.exp(-age * 4.2);
+        }
+        const push = S.apart * (0.55 + 0.45 * n.mass) * pop * sp * 0.34;
+        for (let dc = -reach; dc <= reach; dc++) {
+          for (let dr = -reach; dr <= reach; dr++) {
+            if (dc === 0 && dr === 0) continue;
+            const c = c0 + dc;
+            const r = r0 + dr;
+            if (c < 0 || c >= grid.cols || r < 0 || r >= grid.rows) continue;
+            const d2 = dc * dc + dr * dr;
+            if (d2 > reach * reach) continue;
+            const m = (push * Math.exp(-d2 / 2.6)) / Math.sqrt(d2);
+            const i = c * grid.rows + r;
+            tx[i] += dc * m;
+            ty[i] += dr * m;
+          }
+        }
+      });
+    }
+
+    const cap = sp * 0.55;
+    const kk = 130 * dt;
+    const damp = Math.exp(-10 * dt);
+    for (let i = 0; i < dx.length; i++) {
+      let x = tx[i];
+      let y = ty[i];
+      const l2 = x * x + y * y;
+      if (l2 > cap * cap) {
+        const s = cap / Math.sqrt(l2);
+        x *= s;
+        y *= s;
+      }
+      if (REDUCED_MOTION) {
+        dx[i] = x;
+        dy[i] = y;
+        continue;
+      }
+      dvx[i] = (dvx[i] + (x - dx[i]) * kk) * damp;
+      dvy[i] = (dvy[i] + (y - dy[i]) * kk) * damp;
+      dx[i] += dvx[i] * dt;
+      dy[i] += dvy[i] * dt;
+    }
   }
 
   start(): void {
@@ -124,6 +201,7 @@ export class Renderer {
   private drainQueue(now: number): void {
     const eng = audio();
     if (!eng) return;
+    const stale = eng.now - 0.25;
     while (pending.length > 0 && pending[0].time <= eng.now) {
       const p = pending.shift();
       if (!p) break;
@@ -131,6 +209,7 @@ export class Renderer {
         this.playheadCol = p.c;
         continue;
       }
+      if (p.time < stale) continue; // piled up while the tab was hidden — no ripple burst
       const note = grid.notes.get(keyOf(p.c, p.r));
       if (!note) continue; // erased mid-burst — drop its queued visuals
       pings.push({ c: p.c, r: p.r, t0: now, m: p.m, amp: p.amp, life: S.rlife * (0.5 + p.amp * 0.7) });
@@ -209,7 +288,10 @@ export class Renderer {
   }
 
   private frame(now: number): void {
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastNow) / 1000));
+    this.lastNow = now;
     this.drainQueue(now);
+    this.settle(now, dt);
     this.accumulate(now);
 
     const g = this.ctx;
@@ -224,13 +306,14 @@ export class Renderer {
     const baseR = Math.max(0.8, sp * 0.048);
     for (let c = 0; c < grid.cols; c++) {
       for (let r = 0; r < grid.rows; r++) {
-        const i = (c * grid.rows + r) * 3;
+        const ci = c * grid.rows + r;
+        const i = ci * 3;
         if (grid.field[i] + grid.field[i + 1] + grid.field[i + 2] > 0.05) continue;
         this.locate(c, r);
         this.displace(c, r, now);
-        const x = this.pt.x + this.jx;
-        const y = this.pt.y + this.jy;
-        const rr = Math.max(0.4, baseR * (1 + (grid.jitter[c * grid.rows + r] - 0.85) * S.variance * 1.6));
+        const x = this.pt.x + this.jx + grid.dx[ci];
+        const y = this.pt.y + this.jy + grid.dy[ci];
+        const rr = Math.max(0.4, baseR * (1 + (grid.jitter[ci] - 0.85) * S.variance * 1.6));
         g.moveTo(x + rr, y);
         g.arc(x, y, rr, 0, Math.PI * 2);
       }
@@ -242,7 +325,8 @@ export class Renderer {
     g.globalCompositeOperation = 'lighter';
     for (let c = 0; c < grid.cols; c++) {
       for (let r = 0; r < grid.rows; r++) {
-        const i = (c * grid.rows + r) * 3;
+        const ci = c * grid.rows + r;
+        const i = ci * 3;
         const R = grid.field[i];
         const G = grid.field[i + 1];
         const B = grid.field[i + 2];
@@ -257,7 +341,7 @@ export class Renderer {
         const a = Math.min(1, 0.35 + 0.8 * t);
         g.fillStyle = `rgba(${Math.min(255, R * norm) | 0},${Math.min(255, G * norm) | 0},${Math.min(255, B * norm) | 0},${a.toFixed(3)})`;
         g.beginPath();
-        g.arc(this.pt.x + this.jx, this.pt.y + this.jy, radius, 0, Math.PI * 2);
+        g.arc(this.pt.x + this.jx + grid.dx[ci], this.pt.y + this.jy + grid.dy[ci], radius, 0, Math.PI * 2);
         g.fill();
       }
     }
