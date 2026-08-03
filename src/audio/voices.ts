@@ -139,6 +139,92 @@ const bass: Voice = (eng, t, hz, amp, pan, p) => {
   run(t, tail, sub, sq);
 };
 
+/** tone: string brightness and sustain · edge: pick hardness */
+const strum: Voice = (eng, t, hz, amp, pan, p) => {
+  const ctx = eng.ctx;
+  const dur = Math.max(0.15, p.len * 1.2);
+  const tail = envelope(eng, t, dur, amp * p.level, pan, p);
+  // Karplus-Strong: a pick's worth of noise rings through a tuned feedback
+  // delay; the lowpass in the loop is the string losing its highs first
+  const burst = ctx.createBufferSource();
+  burst.buffer = noise(ctx);
+  const pick = ctx.createGain();
+  pick.gain.setValueAtTime(1, t);
+  pick.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.003, 0.022 - p.edge * 0.018));
+  burst.connect(pick);
+  const string = (cents: number): void => {
+    const loop = ctx.createDelay(0.1);
+    loop.delayTime.value = 1 / (hz * Math.pow(2, cents / 1200));
+    const damp = ctx.createBiquadFilter();
+    damp.type = 'lowpass';
+    damp.frequency.value = 1200 + p.tone * 7800;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.85 + p.tone * 0.13;
+    pick.connect(loop);
+    loop.connect(damp);
+    damp.connect(fb);
+    fb.connect(loop);
+    damp.connect(tail.env);
+  };
+  string(0);
+  if (p.detune > 0.5) string(p.detune);
+  run(t, tail, burst);
+};
+
+/** tone: vowel (oo → ah) · edge: breath riding the voice */
+const vox: Voice = (eng, t, hz, amp, pan, p) => {
+  const ctx = eng.ctx;
+  const dur = Math.max(0.3, p.len * 1.5);
+  const tail = envelope(eng, t, dur, amp * p.level * 0.8, pan, p);
+  const f1 = 300 + p.tone * 500;
+  const f2 = 870 + p.tone * 1000;
+  const formant = (freq: number, q: number, g: number): BiquadFilterNode => {
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = freq;
+    bp.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.value = g;
+    bp.connect(gain);
+    gain.connect(tail.env);
+    return bp;
+  };
+  const bp1 = formant(f1, 9, 1);
+  const bp2 = formant(f2, 11, 0.55);
+  const a = ctx.createOscillator();
+  a.type = 'sawtooth';
+  a.frequency.value = hz;
+  const b = ctx.createOscillator();
+  b.type = 'sawtooth';
+  b.frequency.value = hz;
+  b.detune.value = Math.max(4, p.detune);
+  a.connect(bp1);
+  a.connect(bp2);
+  b.connect(bp1);
+  b.connect(bp2);
+  // slow vibrato is most of what reads as "a voice"
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 4.5;
+  const vib = ctx.createGain();
+  vib.gain.value = hz * 0.007;
+  lfo.connect(vib);
+  vib.connect(a.frequency);
+  vib.connect(b.frequency);
+  const srcs: AudioScheduledSourceNode[] = [a, b, lfo];
+  if (p.edge > 0.02) {
+    const breath = ctx.createBufferSource();
+    breath.buffer = noise(ctx);
+    breath.loop = true;
+    const bg = ctx.createGain();
+    bg.gain.value = p.edge * 0.4;
+    breath.connect(bg);
+    bg.connect(bp1);
+    bg.connect(bp2);
+    srcs.push(breath);
+  }
+  run(t, tail, ...srcs);
+};
+
 /** tone: where the band sits above the pitch · edge: how narrow it whistles */
 const dust: Voice = (eng, t, hz, amp, pan, p) => {
   const ctx = eng.ctx;
@@ -156,4 +242,4 @@ const dust: Voice = (eng, t, hz, amp, pan, p) => {
   run(t, tail, src);
 };
 
-export const VOICES: Voice[] = [pluck, bell, bass, dust];
+export const VOICES: Voice[] = [pluck, bell, bass, dust, strum, vox];
