@@ -1,0 +1,159 @@
+import type { MachineParams } from '../types';
+import type { AudioEngine } from './engine';
+
+export type Voice = (
+  eng: AudioEngine,
+  t: number,
+  hz: number,
+  amp: number,
+  pan: number,
+  p: MachineParams,
+) => void;
+
+const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+function noise(ctx: BaseAudioContext): AudioBuffer {
+  let buf = noiseCache.get(ctx);
+  if (!buf) {
+    buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 1.2), ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    noiseCache.set(ctx, buf);
+  }
+  return buf;
+}
+
+interface Tail {
+  env: GainNode;
+  pan: StereoPannerNode;
+  end: number;
+}
+
+/** Shared output stage: envelope → panner → dry, plus per-machine sends. */
+function envelope(eng: AudioEngine, t: number, dur: number, peak: number, pan: number, p: MachineParams): Tail {
+  const ctx = eng.ctx;
+  const env = ctx.createGain();
+  const panner = ctx.createStereoPanner();
+  panner.pan.value = Math.max(-1, Math.min(1, pan));
+  env.connect(panner);
+  panner.connect(eng.dry);
+  if (p.rev > 0.001) {
+    const g = ctx.createGain();
+    g.gain.value = p.rev;
+    panner.connect(g);
+    g.connect(eng.revSend);
+  }
+  if (p.dly > 0.001) {
+    const g = ctx.createGain();
+    g.gain.value = p.dly;
+    panner.connect(g);
+    g.connect(eng.dlySend);
+  }
+  const atk = Math.max(0.001, p.atk);
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(Math.max(0.001, peak), t + atk);
+  env.gain.exponentialRampToValueAtTime(0.0004, t + atk + dur);
+  return { env, pan: panner, end: t + atk + dur + 0.08 };
+}
+
+function run(t: number, tail: Tail, ...srcs: AudioScheduledSourceNode[]): void {
+  for (const s of srcs) {
+    s.start(t);
+    s.stop(tail.end);
+  }
+  const first = srcs[0];
+  if (first) {
+    first.onended = () => {
+      tail.env.disconnect();
+      tail.pan.disconnect();
+    };
+  }
+}
+
+/** tone: brightness and how far the filter falls · edge: resonance */
+const pluck: Voice = (eng, t, hz, amp, pan, p) => {
+  const ctx = eng.ctx;
+  const dur = Math.max(0.06, p.len * 0.7);
+  const tail = envelope(eng, t, dur, amp * p.level, pan, p);
+  const flt = ctx.createBiquadFilter();
+  flt.type = 'lowpass';
+  flt.Q.value = 0.4 + p.edge * 8;
+  flt.frequency.setValueAtTime(Math.min(16000, 500 + p.tone * 7500), t);
+  flt.frequency.exponentialRampToValueAtTime(180 + p.tone * 700, t + dur);
+  flt.connect(tail.env);
+  const a = ctx.createOscillator();
+  a.type = 'sawtooth';
+  a.frequency.value = hz;
+  const b = ctx.createOscillator();
+  b.type = 'sawtooth';
+  b.frequency.value = hz;
+  b.detune.value = p.detune;
+  a.connect(flt);
+  b.connect(flt);
+  run(t, tail, a, b);
+};
+
+/** tone: FM index (how metallic) · edge: pushes the ratio inharmonic */
+const bell: Voice = (eng, t, hz, amp, pan, p) => {
+  const ctx = eng.ctx;
+  const dur = Math.max(0.1, p.len);
+  const tail = envelope(eng, t, dur, amp * p.level * 0.8, pan, p);
+  const car = ctx.createOscillator();
+  car.type = 'sine';
+  car.frequency.value = hz;
+  car.detune.value = p.detune * 0.5;
+  const mod = ctx.createOscillator();
+  mod.type = 'sine';
+  mod.frequency.value = hz * (2 + p.edge * 3.01);
+  const idx = ctx.createGain();
+  idx.gain.setValueAtTime(hz * (0.2 + p.tone * 3), t);
+  idx.gain.exponentialRampToValueAtTime(Math.max(1, hz * 0.05), t + dur);
+  mod.connect(idx);
+  idx.connect(car.frequency);
+  car.connect(tail.env);
+  run(t, tail, car, mod);
+};
+
+/** tone: filter cutoff · edge: how much square grit rides the sub */
+const bass: Voice = (eng, t, hz, amp, pan, p) => {
+  const ctx = eng.ctx;
+  const dur = Math.max(0.08, p.len * 0.8);
+  const tail = envelope(eng, t, dur, amp * p.level, pan, p);
+  const flt = ctx.createBiquadFilter();
+  flt.type = 'lowpass';
+  flt.frequency.value = 90 + p.tone * 1400;
+  flt.Q.value = 0.3 + p.edge * 2;
+  flt.connect(tail.env);
+  const sub = ctx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.value = hz;
+  const sq = ctx.createOscillator();
+  sq.type = 'square';
+  sq.frequency.value = hz;
+  sq.detune.value = p.detune;
+  const sqg = ctx.createGain();
+  sqg.gain.value = 0.15 + p.edge * 0.5;
+  sub.connect(flt);
+  sq.connect(sqg);
+  sqg.connect(flt);
+  run(t, tail, sub, sq);
+};
+
+/** tone: where the band sits above the pitch · edge: how narrow it whistles */
+const dust: Voice = (eng, t, hz, amp, pan, p) => {
+  const ctx = eng.ctx;
+  const dur = Math.max(0.03, p.len * 0.4);
+  const tail = envelope(eng, t, dur, amp * p.level * 0.9, pan, p);
+  const src = ctx.createBufferSource();
+  src.buffer = noise(ctx);
+  src.loop = true;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = Math.min(15000, hz * (0.5 + p.tone * 2.5));
+  bp.Q.value = 1 + p.edge * 24;
+  src.connect(bp);
+  bp.connect(tail.env);
+  run(t, tail, src);
+};
+
+export const VOICES: Voice[] = [pluck, bell, bass, dust];
