@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SYNTH</title>
   <meta name="description" content="A step sequencer where the grid is the instrument.">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -55,6 +55,8 @@
       padding: 6px 4px;
       cursor: pointer;
       text-transform: uppercase;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
     button:hover { color: #fff; }
     button.on { color: #fff; }
@@ -71,10 +73,16 @@
     .machs { display: flex; gap: 10px; align-items: center; }
     @media (max-width: 560px) {
       .credit { display: none; }
-      header, footer { padding: 14px 10px; }
-      footer button { font-size: 10px; letter-spacing: 0.08em; padding: 6px 2px; }
+      header { padding: 12px 10px 8px; }
+      footer { padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); column-gap: 8px; }
+      /* smaller type but taller hit areas — thumbs need height, not width */
+      footer button { font-size: 10px; letter-spacing: 0.08em; padding: 12px 2px; }
       .grp { gap: 8px; }
-      .machs { gap: 8px; }
+      .machs { gap: 9px; }
+      .mdot { width: 14px; height: 14px; padding: 0; }
+      /* the glowing dot already says which machine is live — the name is
+         the one label a phone footer can spare */
+      .machs > button:last-child { display: none; }
     }
     .mdot {
       width: 11px; height: 11px;
