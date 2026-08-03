@@ -1,4 +1,4 @@
-import { ensureAudio } from './audio/engine';
+import { audio, ensureAudio } from './audio/engine';
 import { rebuildGrid } from './grid';
 import { Renderer } from './render/renderer';
 import { startTransport } from './sequencer/scheduler';
@@ -6,6 +6,7 @@ import { S } from './state';
 import { load, save } from './storage';
 import { buildFooter } from './ui/footer';
 import { buildHeader } from './ui/header';
+import { buildHint } from './ui/hint';
 import { bindKeys } from './ui/keys';
 import { bindPaint } from './ui/paint';
 import { buildSettings } from './ui/settings';
@@ -21,12 +22,16 @@ renderer.start();
 const { toggle } = buildSettings(document.getElementById('panel') as HTMLElement);
 buildHeader(document.getElementById('hdr') as HTMLElement);
 buildFooter(document.getElementById('ftr') as HTMLElement, toggle);
+buildHint(document.getElementById('stage') as HTMLElement);
 bindPaint(canvas, renderer);
 bindKeys(toggle);
 startTransport();
 
-// the first gesture anywhere unlocks the AudioContext
-addEventListener('pointerdown', () => ensureAudio(), { once: true, capture: true });
+// any gesture unlocks (or re-wakes) the AudioContext — iOS suspends it freely
+addEventListener('pointerdown', () => ensureAudio(), { capture: true });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && audio()) ensureAudio();
+});
 
 setInterval(save, 2500);
 addEventListener('pagehide', save);
