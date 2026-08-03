@@ -5,6 +5,9 @@ import { SPEC } from './spec';
 const fmt = (it: Setting, v: number): string =>
   it.f ? it.f(v) : it.t === 'e' ? it.opt?.[Math.round(v)] ?? String(v) : String(Math.round(v * 100) / 100);
 
+/** Groups that start folded — deep visual tuning, not the first-session knobs. */
+const FOLDED = new Set(['FIELD']);
+
 /** Builds the whole panel from SPEC — no per-control DOM work anywhere else. */
 export function buildSettings(host: HTMLElement): { toggle: () => void } {
   const updaters: (() => void)[] = [];
@@ -12,11 +15,22 @@ export function buildSettings(host: HTMLElement): { toggle: () => void } {
   for (const [title, items] of SPEC) {
     const h = document.createElement('h3');
     h.textContent = title;
-    host.appendChild(h);
+    const body = document.createElement('div');
+    body.className = 'grp-body';
+    if (FOLDED.has(title)) {
+      h.classList.add('closed');
+      body.classList.add('hidden');
+    }
+    h.addEventListener('click', () => {
+      h.classList.toggle('closed');
+      body.classList.toggle('hidden');
+    });
+    host.append(h, body);
 
     for (const it of items) {
       const row = document.createElement('div');
       row.className = 'row';
+      if (it.d) row.title = it.d;
       const lab = document.createElement('span');
       lab.textContent = it.l;
 
@@ -50,7 +64,7 @@ export function buildSettings(host: HTMLElement): { toggle: () => void } {
         row.append(lab, btn);
         updaters.push(sync);
       }
-      host.appendChild(row);
+      body.appendChild(row);
     }
   }
 
