@@ -45,7 +45,15 @@ export class AudioEngine {
     comp.attack.value = 0.008;
     comp.release.value = 0.25;
     this.master.connect(comp);
-    comp.connect(ctx.destination);
+    // a brickwall limiter behind it so no setting can reach digital clipping
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -2;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
+    comp.connect(limiter);
+    limiter.connect(ctx.destination);
 
     this.revSend.connect(this.rev);
     this.rev.connect(this.revWet);
@@ -72,20 +80,25 @@ export class AudioEngine {
     return this.ctx.currentTime;
   }
 
+  /** Glide gains instead of stepping them, so dragging a slider never zippers. */
+  private glide(param: AudioParam, v: number): void {
+    param.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+  }
+
   setMaster(v: number): void {
-    this.master.gain.value = v;
+    this.glide(this.master.gain, v);
   }
 
   setReverbMix(v: number): void {
-    this.revWet.gain.value = v;
+    this.glide(this.revWet.gain, v);
   }
 
   setDelayMix(v: number): void {
-    this.dlyWet.gain.value = v;
+    this.glide(this.dlyWet.gain, v);
   }
 
   setDelayFeedback(v: number): void {
-    this.dlyFb.gain.value = v;
+    this.glide(this.dlyFb.gain, v);
   }
 
   syncDelay(): void {
@@ -107,10 +120,18 @@ export class AudioEngine {
   rebuildImpulse(): void {
     const sr = this.ctx.sampleRate;
     const len = Math.max(sr * 0.05, Math.floor(sr * S.revSize));
-    const buf = this.ctx.createBuffer(2, len, sr);
+    const pre = Math.floor(sr * 0.012); // a breath before the wash keeps hits distinct
+    const buf = this.ctx.createBuffer(2, pre + len, sr);
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        // highs die off faster than lows, so the tail darkens like a room, not fizz
+        const k = 0.55 - 0.4 * t;
+        lp += (Math.random() * 2 - 1 - lp) * k;
+        d[pre + i] = lp * 1.6 * Math.pow(1 - t, 2.4);
+      }
     }
     this.rev.buffer = buf;
   }
