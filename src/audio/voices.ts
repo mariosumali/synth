@@ -1,6 +1,7 @@
 import type { MachineParams } from '../types';
 import type { AudioEngine } from './engine';
 
+/** Returns the voice's envelope gain so the trigger can steal it on retrigger. */
 export type Voice = (
   eng: AudioEngine,
   t: number,
@@ -8,7 +9,7 @@ export type Voice = (
   amp: number,
   pan: number,
   p: MachineParams,
-) => void;
+) => GainNode;
 
 const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -94,6 +95,7 @@ const pluck: Voice = (eng, t, hz, amp, pan, p) => {
   a.connect(flt);
   b.connect(flt);
   run(t, tail, a, b);
+  return tail.env;
 };
 
 /** tone: FM index (how metallic) · edge: pushes the ratio inharmonic */
@@ -115,6 +117,7 @@ const bell: Voice = (eng, t, hz, amp, pan, p) => {
   idx.connect(car.frequency);
   car.connect(tail.env);
   run(t, tail, car, mod);
+  return tail.env;
 };
 
 /** tone: filter cutoff · edge: how much square grit rides the sub */
@@ -140,6 +143,7 @@ const bass: Voice = (eng, t, hz, amp, pan, p) => {
   sq.connect(sqg);
   sqg.connect(flt);
   run(t, tail, sub, sq);
+  return tail.env;
 };
 
 /** tone: string brightness and sustain · edge: pick hardness */
@@ -182,6 +186,7 @@ const strum: Voice = (eng, t, hz, amp, pan, p) => {
     for (const n of loops) n.disconnect();
   };
   run(t, tail, burst);
+  return tail.env;
 };
 
 /** tone: vowel (oo → ah) · edge: breath riding the voice */
@@ -238,6 +243,7 @@ const vox: Voice = (eng, t, hz, amp, pan, p) => {
     srcs.push(breath);
   }
   run(t, tail, ...srcs);
+  return tail.env;
 };
 
 /** tone: where the band sits above the pitch · edge: how narrow it whistles */
@@ -255,6 +261,7 @@ const dust: Voice = (eng, t, hz, amp, pan, p) => {
   src.connect(bp);
   bp.connect(tail.env);
   run(t, tail, src);
+  return tail.env;
 };
 
 export const VOICES: Voice[] = [pluck, bell, bass, dust, strum, vox];
