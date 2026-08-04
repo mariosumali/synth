@@ -74,15 +74,21 @@
     @media (max-width: 560px) {
       .credit { display: none; }
       header { padding: 12px 10px 8px; }
-      footer { padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); column-gap: 8px; }
+      footer { padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); column-gap: 6px; }
       /* smaller type but taller hit areas — thumbs need height, not width */
-      footer button { font-size: 10px; letter-spacing: 0.08em; padding: 12px 2px; }
-      .grp { gap: 8px; }
-      .machs { gap: 9px; }
+      footer button { font-size: 10px; letter-spacing: 0.04em; padding: 12px 2px; }
+      .grp { gap: 6px; }
+      .machs { gap: 8px; }
       .mdot { width: 14px; height: 14px; padding: 0; }
       /* the glowing dot already says which machine is live — the name is
          the one label a phone footer can spare */
       .machs > button:last-child { display: none; }
+    }
+    @media (max-width: 360px) {
+      footer { column-gap: 4px; }
+      footer button { letter-spacing: 0.01em; }
+      .grp { gap: 4px; }
+      .machs { gap: 7px; }
     }
     .mdot {
       width: 11px; height: 11px;
