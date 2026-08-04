@@ -1,3 +1,4 @@
+import { openClipPicker } from '../clip/import';
 import { PALETTES } from '../constants';
 import { grid, keyOf } from '../grid';
 import { canUndo, push, undo } from '../history';
@@ -51,6 +52,9 @@ export function scatterNotes(): void {
   refresh();
 }
 
+/** Phones drop the vibe's name — six buttons only fit with short labels. */
+const PHONE = typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 560px)') : null;
+
 export function buildFooter(host: HTMLElement, toggleSettings: () => void): void {
   const erase = document.createElement('button');
   erase.textContent = 'ERASE';
@@ -77,6 +81,11 @@ export function buildFooter(host: HTMLElement, toggleSettings: () => void): void
   machName.addEventListener('click', cycleMachine);
   machs.append(...dots, machName);
 
+  const clip = document.createElement('button');
+  clip.textContent = 'CLIP';
+  clip.title = 'upload a sound clip — the machines repaint it (c)';
+  clip.addEventListener('click', openClipPicker);
+
   const rndm = document.createElement('button');
   rndm.textContent = 'RNDM';
   rndm.title = 'scatter notes (r)';
@@ -100,17 +109,18 @@ export function buildFooter(host: HTMLElement, toggleSettings: () => void): void
       b.classList.toggle('on', i === S.cur);
     });
     machName.textContent = S.mach[S.cur].name;
-    vibe.textContent = `VIBE·${VIBES[S.vibe % VIBES.length].name}`;
+    vibe.textContent = PHONE?.matches ? 'VIBE' : `VIBE·${VIBES[S.vibe % VIBES.length].name}`;
     undoBtn.classList.toggle('dim', !canUndo());
   };
   sync();
   onRefresh(sync);
+  PHONE?.addEventListener('change', sync);
 
   const left = document.createElement('div');
   left.className = 'grp';
   left.append(erase, undoBtn);
   const right = document.createElement('div');
   right.className = 'grp';
-  right.append(rndm, vibe, set);
+  right.append(clip, rndm, vibe, set);
   host.append(left, machs, right);
 }
