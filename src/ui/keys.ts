@@ -1,3 +1,4 @@
+import { openClipPicker } from '../clip/import';
 import { undo } from '../history';
 import { cycleVibe } from '../presets';
 import { S } from '../state';
@@ -33,6 +34,9 @@ export function bindKeys(toggleSettings: () => void): void {
         break;
       case 'v':
         cycleVibe();
+        break;
+      case 'c':
+        openClipPicker();
         break;
       case 'z':
         undo();
