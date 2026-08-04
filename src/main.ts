@@ -1,4 +1,5 @@
 import { audio, ensureAudio } from './audio/engine';
+import { bindClipDrop } from './clip/import';
 import { rebuildGrid } from './grid';
 import { Renderer } from './render/renderer';
 import { startTransport } from './sequencer/scheduler';
@@ -25,6 +26,7 @@ buildFooter(document.getElementById('ftr') as HTMLElement, toggle);
 buildHint(document.getElementById('stage') as HTMLElement);
 bindPaint(canvas, renderer);
 bindKeys(toggle);
+bindClipDrop();
 startTransport();
 
 // any gesture unlocks (or re-wakes) the AudioContext — iOS suspends it freely
