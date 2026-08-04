@@ -28,6 +28,13 @@ let col = -1;
 let ppDir = 1;
 let stepIdx = 0;
 
+/** Back to the top of the loop — a fresh pattern should be heard from bar 1. */
+export function resetPlayhead(): void {
+  col = -1;
+  ppDir = 1;
+  stepIdx = 0;
+}
+
 const stepDur = (): number => (60 / S.bpm) * DIVS[S.div % DIVS.length][1];
 
 function advance(): void {
@@ -80,7 +87,9 @@ function scheduleStep(t: number): void {
 export function startTransport(): void {
   makeClock(() => {
     const eng = audio();
-    if (!eng || !S.run) return;
+    // a suspended context freezes eng.now — scheduling into it would either
+    // stall or burst; wait for the gesture that resumes it (also iOS wake-ups)
+    if (!eng || !S.run || eng.ctx.state !== 'running') return;
     // resync after a pause or a background-tab stall
     if (nextTime < eng.now - 0.25) nextTime = eng.now + 0.05;
     while (nextTime < eng.now + LOOKAHEAD) {
