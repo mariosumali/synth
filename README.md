@@ -25,9 +25,11 @@ Honestly, just tap around — every control has a tooltip. The short version:
 - **Drag** to paint notes; start on an existing note and the drag erases instead.
 - **The coloured dots** pick your machine: pluck, bell, bass, dust, strum, vox.
 - **VIBE** hops between five curated sound worlds. Your notes come along.
-- **CLIP** uploads a sound clip — or just drop one anywhere on the page — and
-  the synth listens to it and repaints it with its own machines: key, tempo,
-  loop length and notes all come from the clip. UNDO brings your field back.
+- **CLIP** uploads a sound clip — or just drop one anywhere on the page. A
+  little trimmer opens on its waveform: drag the edges, preview, hit
+  RECREATE, and the synth repaints the selection with its own machines — key,
+  tempo, loop length and notes all come from the clip. UNDO brings your
+  field back.
 - **RNDM** scatters a chord-friendly melody; **ERASE** wipes, **UNDO** un-wipes.
 - **BPM** scrubs sideways, **key** taps through scales, **SET** opens the full
   panel (~45 parameters).
